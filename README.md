@@ -4,6 +4,8 @@
 
 **Live demo: https://diljcsh390fss.cloudfront.net** (sign in with the demo accounts below, or create your own company)
 
+Web app, native iOS app ([`ios/`](ios)), Spring Boot API and AWS infrastructure in one repository.
+
 AI-native spend control for construction companies. Site teams photograph receipts and AI fills in the expense; finance approves against each project's budget; every project shows its budget runway: when the money runs out at the current pace.
 
 The idea came from sales discovery calls with US construction and real estate firms. Their site teams paid for materials and subcontractors from the field, and finance only found out about budget overruns at month end.
@@ -24,6 +26,7 @@ The idea came from sales discovery calls with US construction and real estate fi
 | Layer | Technology |
 | --- | --- |
 | Frontend | React 19, TypeScript, Vite, Vitest, Testing Library |
+| iOS | SwiftUI (iOS 17+), MVVM with `@Observable`, async/await, Swift Charts, Keychain, XCTest ([details](ios/README.md)) |
 | Backend | Java 21, Spring Boot 3.5 (Web, Data JPA, Security, Validation), JWT (jjwt), AWS SDK v2 |
 | AI | Claude Haiku 5.5 on Amazon Bedrock via the EU cross-Region inference profile (data stays in EU Regions), Converse API |
 | Database | PostgreSQL 17, schema managed by Flyway migrations |
@@ -86,6 +89,7 @@ All endpoints except sign-in, sign-up and invite acceptance need `Authorization:
 | GET | `/api/ai/insights` | Any | Cached AI briefing on budget risk |
 | GET / POST | `/api/team`, `/api/team/invites` | Any / Owner | Members and one-time invite links |
 | GET / POST | `/api/invites/preview`, `/api/invites/accept` | Anyone (rate limited) | Join a company from an invite link |
+| DELETE | `/api/auth/account` | Any (not demo accounts) | Delete your account: personal data is anonymised, company records stay |
 
 Errors share one shape: `{ status, message, fieldErrors, timestamp }`.
 
@@ -94,9 +98,10 @@ Errors share one shape: `{ status, message, fieldErrors, timestamp }`.
 ```bash
 cd backend && mvn verify      # JUnit 5: MockMvc integration tests on H2 + Mockito unit tests
 cd frontend && npm test       # Vitest + Testing Library
+cd ios && ./scripts/ci-test.sh  # XCTest on the iOS Simulator (macOS + Xcode)
 ```
 
-CI runs both suites, the frontend linter and the Docker image builds on every push and pull request.
+CI runs all three suites (66 tests), the frontend linter, a secret scan and the Docker image builds on every push; the iOS tests run on GitHub's macOS runners.
 
 ## Deployment (AWS)
 
