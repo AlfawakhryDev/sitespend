@@ -12,6 +12,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import java.time.Instant;
 
 @Entity
 @Table(name = "users")
@@ -38,6 +39,9 @@ public class User {
     @Column(nullable = false)
     private Role role;
 
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+
     protected User() {
     }
 
@@ -47,6 +51,21 @@ public class User {
         this.passwordHash = passwordHash;
         this.fullName = fullName;
         this.role = role;
+    }
+
+    /**
+     * Account deletion: personal data is replaced so the person can no longer be identified or sign in,
+     * while the company's financial records that reference this user stay intact.
+     */
+    public void anonymize(String unusablePasswordHash) {
+        this.email = "deleted-" + id + "@deleted.invalid";
+        this.fullName = "Deleted user";
+        this.passwordHash = unusablePasswordHash;
+        this.deletedAt = Instant.now();
+    }
+
+    public boolean isDeleted() {
+        return deletedAt != null;
     }
 
     public Long getId() {

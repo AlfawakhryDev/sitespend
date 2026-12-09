@@ -10,5 +10,5 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     boolean existsByEmailIgnoreCase(String email);
 
-    List<User> findByCompanyIdOrderByFullNameAsc(Long companyId);
+    List<User> findByCompanyIdAndDeletedAtIsNullOrderByFullNameAsc(Long companyId);
 }

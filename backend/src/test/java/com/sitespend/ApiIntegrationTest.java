@@ -3,6 +3,7 @@ package com.sitespend;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -230,6 +231,24 @@ class ApiIntegrationTest {
         mvc.perform(get("/api/ai/status").header("Authorization", finance))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.monthCapUsd").value(20));
+    }
+
+    @Test
+    void peopleCanDeleteTheirAccountButNotTheSharedDemoOnes() throws Exception {
+        String email = "leaver-" + UUID.randomUUID() + "@example.com";
+        JsonNode res = body(mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"companyName\":\"Leaving Co\",\"fullName\":\"Leaver\",\"email\":\"" + email
+                                + "\",\"password\":\"correct-horse-battery\"}"))
+                .andExpect(status().isCreated()));
+        String token = "Bearer " + res.get("token").asText();
+
+        mvc.perform(delete("/api/auth/account").header("Authorization", token)).andExpect(status().isNoContent());
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"correct-horse-battery\"}"))
+                .andExpect(status().isUnauthorized());
+
+        String demo = login("manager@sitespend.dev", "demo1234");
+        mvc.perform(delete("/api/auth/account").header("Authorization", demo)).andExpect(status().isConflict());
     }
 
     @Test

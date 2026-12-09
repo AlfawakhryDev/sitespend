@@ -34,7 +34,7 @@ public class AuthService {
     @Transactional(readOnly = true)
     public LoginResponse login(String email, String password) {
         User user = users.findByEmailIgnoreCase(email.trim())
-                .filter(u -> passwordEncoder.matches(password, u.getPasswordHash()))
+                .filter(u -> !u.isDeleted() && passwordEncoder.matches(password, u.getPasswordHash()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password"));
         return session(user);
     }
@@ -56,6 +56,19 @@ public class AuthService {
     public UserView me(AuthUser caller) {
         return view(users.findById(caller.id())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Account not found")));
+    }
+
+    /** App Store guideline 5.1.1(v): people can delete their account from inside the app. */
+    @Transactional
+    public void deleteAccount(AuthUser caller) {
+        User user = users.findById(caller.id())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Account not found"));
+        if (user.getCompany().isDemo()) {
+            throw new BusinessRuleException("The shared demo accounts can't be deleted");
+        }
+        byte[] random = new byte[32];
+        new java.security.SecureRandom().nextBytes(random);
+        user.anonymize(passwordEncoder.encode(java.util.HexFormat.of().formatHex(random)));
     }
 
     public LoginResponse session(User user) {

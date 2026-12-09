@@ -49,7 +49,7 @@ public class TeamService {
 
     @Transactional(readOnly = true)
     public Team team(AuthUser caller) {
-        var members = users.findByCompanyIdOrderByFullNameAsc(caller.companyId()).stream()
+        var members = users.findByCompanyIdAndDeletedAtIsNullOrderByFullNameAsc(caller.companyId()).stream()
                 .map(u -> new Member(u.getId(), u.getFullName(), u.getEmail(), u.getRole())).toList();
         var pending = invites.findByCompanyIdAndAcceptedAtIsNullOrderByCreatedAtDesc(caller.companyId()).stream()
                 .filter(Invite::isUsable)
