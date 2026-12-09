@@ -1,0 +1,76 @@
+name: Deploy
+
+# Runs after CI passes on main, or by hand. Authenticates to AWS with GitHub's OIDC token:
+# no AWS access keys exist in this repository, in GitHub secrets, or anywhere else.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: eu-central-1
+  STACK_NAME: sitespend-app
+
+jobs:
+  deploy:
+    name: Build images and deploy to AWS
+    if: >
+      vars.AWS_DEPLOY_ROLE_ARN != '' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Get short-lived AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: sitespend-deploy-${{ github.run_id }}
+
+      - name: Log in to Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push images
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          TAG: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          docker build -t "$REGISTRY/sitespend-api:$TAG" backend
+          docker build -t "$REGISTRY/sitespend-web:$TAG" frontend
+          docker push "$REGISTRY/sitespend-api:$TAG"
+          docker push "$REGISTRY/sitespend-web:$TAG"
+
+      - name: Deploy CloudFormation stack
+        env:
+          TAG: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          PREFIX_LIST=$(aws ec2 describe-managed-prefix-lists \
+            --filters Name=prefix-list-name,Values=com.amazonaws.global.cloudfront.origin-facing \
+            --query 'PrefixLists[0].PrefixListId' --output text)
+          aws cloudformation deploy \
+            --stack-name "$STACK_NAME" \
+            --template-file infra/app.yml \
+            --role-arn "${{ vars.AWS_CFN_EXEC_ROLE_ARN }}" \
+            --capabilities CAPABILITY_IAM \
+            --no-fail-on-empty-changeset \
+            --parameter-overrides "ImageTag=$TAG" "CloudFrontPrefixListId=$PREFIX_LIST"
+
+      - name: Show the live address
+        run: |
+          aws cloudformation describe-stacks --stack-name "$STACK_NAME" \
+            --query "Stacks[0].Outputs[?OutputKey=='Url'].OutputValue" --output text
