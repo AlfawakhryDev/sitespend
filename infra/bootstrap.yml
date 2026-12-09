@@ -4,10 +4,12 @@ Description: >
   the GitHub OIDC trust (so CI never holds AWS keys), the deploy roles and a monthly budget alert.
 
 Parameters:
-  GitHubRepo:
+  GitHubSubject:
     Type: String
-    Default: AlfawakhryDev/sitespend
-    Description: owner/repo allowed to deploy
+    Default: repo:AlfawakhryDev@145412642/sitespend@1490445864:environment:production
+    Description: >
+      Exact OIDC subject allowed to deploy. GitHub includes the immutable owner and repo IDs,
+      so a renamed or re-created repository with the same name cannot assume this role.
   CreateOidcProvider:
     Type: String
     AllowedValues: ['true', 'false']
@@ -158,7 +160,7 @@ Resources:
             Condition:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
-                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubRepo}:environment:production
+                token.actions.githubusercontent.com:sub: !Ref GitHubSubject
       Policies:
         - PolicyName: deploy
           PolicyDocument:
