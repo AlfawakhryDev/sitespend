@@ -1,0 +1,5 @@
+SiteSpend.xcodeproj/
+build/
+build.log
+DerivedData/
+*.xcuserstate

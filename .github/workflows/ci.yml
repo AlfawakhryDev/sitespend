@@ -54,6 +54,27 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  ios:
+    name: iOS app (SwiftUI, XCTest)
+    runs-on: macos-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Build and test on the iOS Simulator
+        run: mkdir -p build && ./scripts/ci-test.sh
+      - name: Keep the build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-build-log
+          path: ios/build.log
+          if-no-files-found: ignore
+
   docker:
     name: Docker images build
     runs-on: ubuntu-latest
