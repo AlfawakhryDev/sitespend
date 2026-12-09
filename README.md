@@ -2,25 +2,30 @@
 
 ![CI](../../actions/workflows/ci.yml/badge.svg) ![Deploy](../../actions/workflows/deploy.yml/badge.svg)
 
-**Live demo: https://diljcsh390fss.cloudfront.net** (sign in with the demo accounts below)
+**Live demo: https://diljcsh390fss.cloudfront.net** (sign in with the demo accounts below, or create your own company)
 
-Expense tracking for construction projects. Site managers log what they spend on each project, and finance approves or rejects every expense against the project's budget. The API refuses any approval that would take a project over budget.
+AI-native spend control for construction companies. Site teams photograph receipts and AI fills in the expense; finance approves against each project's budget; every project shows its budget runway: when the money runs out at the current pace.
 
 The idea came from sales discovery calls with US construction and real estate firms. Their site teams paid for materials and subcontractors from the field, and finance only found out about budget overruns at month end.
 
 ## What it does
 
-- **Two roles.** Site managers submit expenses. Finance creates projects and reviews the approval queue.
-- **Budget enforcement.** Approving an expense locks the project row, sums what is already approved, and refuses the approval with `409 Conflict` if it would exceed the budget. Two reviewers approving at the same moment cannot both push a project over.
-- **Live budget position.** Each project shows its approved spend, pending spend and remaining budget, with a green, amber or red bar once committed spend passes 80% or 100%.
-- **Audit trail.** Every expense records who submitted it, who reviewed it, when, and the reason for any rejection.
+- **Companies and teams.** Anyone can sign up and create a company. Owners invite finance and site managers with one-time links (only a SHA-256 hash of each token is stored, links expire in 7 days). Every query is scoped to the caller's company, and the tests prove one company cannot read another's data.
+- **Budget runway.** Each project shows approved and pending spend against its budget, plus a forecast of the run-out date from the last 30 days of approved spend. The arithmetic is deterministic and unit-tested; AI only explains it.
+- **Budget enforcement.** Approving an expense locks the project row, sums what is already approved, and refuses with `409 Conflict` if it would exceed the budget. Nobody can review an expense they submitted.
+- **Receipt scan (AI).** Upload a photo or PDF; the file is checked by its magic bytes, stored privately in S3, and read by Claude on Amazon Bedrock, which proposes vendor, amount, date and category. Every field the model returns is validated before it reaches the form.
+- **Smart review flags (AI).** Exact duplicates are caught by a deterministic check at submit time. Everything else is reviewed in the background by Claude against the project's history, and anything odd is flagged in the approval queue with a one-line reason.
+- **Ask your spend (AI).** Questions like "which project runs out first?" are answered from a read-only snapshot of the company's own data. The model never touches the database.
+- **AI briefing.** A short, cached summary of which projects need attention and why.
+- **AI cost cap.** Every model call goes through one gateway that meters token cost, enforces a hard monthly budget ($20) and per-company daily limits, and degrades gracefully: when AI is paused the rest of the app keeps working.
 
 ## Stack
 
 | Layer | Technology |
 | --- | --- |
 | Frontend | React 19, TypeScript, Vite, Vitest, Testing Library |
-| Backend | Java 21, Spring Boot 3.5 (Web, Data JPA, Security, Validation), JWT (jjwt) |
+| Backend | Java 21, Spring Boot 3.5 (Web, Data JPA, Security, Validation), JWT (jjwt), AWS SDK v2 |
+| AI | Claude Haiku 5.5 on Amazon Bedrock via the EU cross-Region inference profile (data stays in EU Regions), Converse API |
 | Database | PostgreSQL 17, schema managed by Flyway migrations |
 | Delivery | Docker multi-stage builds, Docker Compose, nginx, GitHub Actions CI |
 
@@ -43,8 +48,10 @@ Then open http://localhost:3000 and sign in with either demo account (password `
 
 | Account | Role | Can |
 | --- | --- | --- |
-| `manager@sitespend.dev` | Site manager | Submit expenses on any project |
-| `finance@sitespend.dev` | Finance | Create projects, approve or reject expenses |
+| `manager@sitespend.dev` | Site manager | Log expenses and scan receipts |
+| `finance@sitespend.dev` | Finance | Create projects, approve or reject expenses, read AI flags |
+
+Or create your own company from the sign-up page and invite teammates.
 
 ### Local development
 
@@ -61,20 +68,24 @@ cd frontend && npm install && npm run dev
 
 ## API
 
-All endpoints except login need `Authorization: Bearer <token>`.
+All endpoints except sign-in, sign-up and invite acceptance need `Authorization: Bearer <token>`. Every response is limited to the caller's company.
 
 | Method | Path | Role | Purpose |
 | --- | --- | --- | --- |
-| POST | `/api/auth/login` | Anyone | Get a JWT |
-| GET | `/api/auth/me` | Any signed-in user | Current user |
-| GET | `/api/projects` | Any | Projects with budget position |
-| GET | `/api/projects/{id}` | Any | One project |
-| POST | `/api/projects` | Finance | Create a project |
-| GET | `/api/projects/{id}/expenses` | Any | A project's expenses, newest first |
-| POST | `/api/projects/{id}/expenses` | Site manager | Submit an expense |
-| GET | `/api/expenses/pending` | Finance | Approval queue, oldest first |
-| POST | `/api/expenses/{id}/approve` | Finance | Approve, or `409` if over budget |
-| POST | `/api/expenses/{id}/reject` | Finance | Reject with a reason |
+| POST | `/api/auth/signup` | Anyone (rate limited) | Create a company and its owner |
+| POST | `/api/auth/login` | Anyone (rate limited) | Get a JWT |
+| GET | `/api/dashboard` | Any | Totals, monthly spend, categories, projects, recent activity |
+| GET / POST | `/api/projects` | Any / Owner, finance | List or create projects, with budget runway forecasts |
+| GET | `/api/expenses?status=` | Any | Company expenses, newest first |
+| POST | `/api/projects/{id}/expenses` | Owner, site manager | Submit an expense (duplicate check runs here) |
+| POST | `/api/receipts` | Owner, site manager | Upload a receipt; returns AI-extracted fields |
+| GET | `/api/expenses/{id}/receipt` | Any | Five-minute link to the private receipt |
+| GET | `/api/expenses/pending` | Owner, finance | Approval queue with AI flags |
+| POST | `/api/expenses/{id}/approve` and `/reject` | Owner, finance | Review; `409` if over budget or your own expense |
+| POST | `/api/ai/ask` | Any | Ask a question about the company's spend |
+| GET | `/api/ai/insights` | Any | Cached AI briefing on budget risk |
+| GET / POST | `/api/team`, `/api/team/invites` | Any / Owner | Members and one-time invite links |
+| GET / POST | `/api/invites/preview`, `/api/invites/accept` | Anyone (rate limited) | Join a company from an invite link |
 
 Errors share one shape: `{ status, message, fieldErrors, timestamp }`.
 
@@ -127,5 +138,4 @@ flowchart LR
 ## Roadmap
 
 - Custom domain with an ACM certificate
-- Receipt photo upload to S3
 - Per-category budgets and a monthly spend report export
