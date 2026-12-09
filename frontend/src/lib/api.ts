@@ -1,12 +1,17 @@
-import type { Expense, ExpenseCategory, ProjectSummary, Session } from './types'
+import type {
+  AiStatus, CreatedInvite, Dashboard, Expense, ExpenseCategory, ExpenseStatus, InvitePreview, ProjectSummary,
+  ReceiptUpload, Role, Session, Team, User,
+} from './types'
 
 const SESSION_KEY = 'sitespend.session'
 
 export class ApiError extends Error {
   readonly status: number
-  constructor(status: number, message: string) {
+  readonly fieldErrors: Record<string, string>
+  constructor(status: number, message: string, fieldErrors: Record<string, string> = {}) {
     super(message)
     this.status = status
+    this.fieldErrors = fieldErrors
   }
 }
 
@@ -28,38 +33,75 @@ export function saveSession(session: Session | null): void {
   }
 }
 
+let onUnauthorized: () => void = () => {}
+export function setUnauthorizedHandler(fn: () => void) {
+  onUnauthorized = fn
+}
+
 async function request<T>(path: string, token: string | null, init: RequestInit = {}): Promise<T> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  const headers: Record<string, string> = {}
+  if (!(init.body instanceof FormData)) headers['Content-Type'] = 'application/json'
   if (token) headers.Authorization = `Bearer ${token}`
   const res = await fetch(`/api${path}`, { ...init, headers })
   if (!res.ok) {
-    let message = res.status === 401 ? 'Your session has expired. Please sign in again.' : `Request failed (${res.status})`
+    let message = `Something went wrong (${res.status}). Try again.`
+    let fieldErrors: Record<string, string> = {}
     try {
       const body = await res.json()
       if (body?.message) message = body.message
+      if (body?.fieldErrors) fieldErrors = body.fieldErrors
     } catch {
       // Non-JSON error body: keep the default message.
     }
-    throw new ApiError(res.status, message)
+    if (res.status === 401 && token) {
+      message = 'Your session ended. Sign in again.'
+      onUnauthorized()
+    }
+    if (res.status === 403) message = "Your role can't do that."
+    throw new ApiError(res.status, message, fieldErrors)
   }
+  if (res.status === 204) return undefined as T
   return (await res.json()) as T
 }
 
+const post = (body?: unknown): RequestInit => ({ method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) })
+
 export const api = {
-  login: (email: string, password: string) =>
-    request<Session>('/auth/login', null, { method: 'POST', body: JSON.stringify({ email, password }) }),
-  projects: (token: string) => request<ProjectSummary[]>('/projects', token),
-  project: (token: string, id: number) => request<ProjectSummary>(`/projects/${id}`, token),
-  createProject: (token: string, name: string, client: string, budget: number) =>
-    request<ProjectSummary>('/projects', token, { method: 'POST', body: JSON.stringify({ name, client, budget }) }),
-  expenses: (token: string, projectId: number) => request<Expense[]>(`/projects/${projectId}/expenses`, token),
-  submitExpense: (token: string, projectId: number, description: string, category: ExpenseCategory, amount: number) =>
-    request<Expense>(`/projects/${projectId}/expenses`, token, {
-      method: 'POST',
-      body: JSON.stringify({ description, category, amount }),
-    }),
-  pending: (token: string) => request<Expense[]>('/expenses/pending', token),
-  approve: (token: string, id: number) => request<Expense>(`/expenses/${id}/approve`, token, { method: 'POST' }),
-  reject: (token: string, id: number, note: string) =>
-    request<Expense>(`/expenses/${id}/reject`, token, { method: 'POST', body: JSON.stringify({ note }) }),
+  login: (email: string, password: string) => request<Session>('/auth/login', null, post({ email, password })),
+  signup: (companyName: string, fullName: string, email: string, password: string) =>
+    request<Session>('/auth/signup', null, post({ companyName, fullName, email, password })),
+  me: (t: string) => request<User>('/auth/me', t),
+
+  dashboard: (t: string) => request<Dashboard>('/dashboard', t),
+  projects: (t: string) => request<ProjectSummary[]>('/projects', t),
+  project: (t: string, id: number) => request<ProjectSummary>(`/projects/${id}`, t),
+  createProject: (t: string, body: { name: string; client: string; location: string; budget: number }) =>
+    request<ProjectSummary>('/projects', t, post(body)),
+
+  expenses: (t: string, status?: ExpenseStatus) => request<Expense[]>(`/expenses${status ? `?status=${status}` : ''}`, t),
+  projectExpenses: (t: string, projectId: number) => request<Expense[]>(`/projects/${projectId}/expenses`, t),
+  submitExpense: (t: string, projectId: number, body: {
+    description: string; vendor: string; category: ExpenseCategory; amount: number; expenseDate: string; receiptKey: string | null
+  }) => request<Expense>(`/projects/${projectId}/expenses`, t, post(body)),
+  pending: (t: string) => request<Expense[]>('/expenses/pending', t),
+  approve: (t: string, id: number) => request<Expense>(`/expenses/${id}/approve`, t, post()),
+  reject: (t: string, id: number, note: string) => request<Expense>(`/expenses/${id}/reject`, t, post({ note })),
+  receiptUrl: (t: string, id: number) => request<{ url: string }>(`/expenses/${id}/receipt`, t),
+  uploadReceipt: (t: string, file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return request<ReceiptUpload>('/receipts', t, { method: 'POST', body: form })
+  },
+
+  ask: (t: string, question: string) => request<{ answer: string }>('/ai/ask', t, post({ question })),
+  insights: (t: string, refresh = false) =>
+    request<{ summary: string; generatedAt: string }>(`/ai/insights${refresh ? '?refresh=true' : ''}`, t),
+  aiStatus: (t: string) => request<AiStatus>('/ai/status', t),
+
+  team: (t: string) => request<Team>('/team', t),
+  invite: (t: string, email: string, role: Role) => request<CreatedInvite>('/team/invites', t, post({ email, role })),
+  revokeInvite: (t: string, id: number) => request<void>(`/team/invites/${id}`, t, { method: 'DELETE' }),
+  invitePreview: (token: string) => request<InvitePreview>(`/invites/preview?token=${encodeURIComponent(token)}`, null),
+  acceptInvite: (token: string, fullName: string, password: string) =>
+    request<Session>('/invites/accept', null, post({ token, fullName, password })),
 }

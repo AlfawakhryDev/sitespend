@@ -1,105 +1,60 @@
-import { useCallback, useEffect, useState } from 'react'
-import { ApprovalQueue } from './components/ApprovalQueue'
-import { Dashboard } from './components/Dashboard'
-import { LoginForm } from './components/LoginForm'
-import { ProjectView } from './components/ProjectView'
-import { api, ApiError, loadSession, saveSession } from './lib/api'
-import { label } from './lib/budget'
-import type { Expense, ProjectSummary, Session } from './lib/types'
+import { useEffect, useState } from 'react'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { Layout } from './components/Layout'
+import { api } from './lib/api'
+import { SessionProvider, useSession } from './lib/session'
+import { Approvals } from './pages/Approvals'
+import { Ask } from './pages/Ask'
+import { AcceptInvite, Login, Signup } from './pages/Auth'
+import { Expenses } from './pages/Expenses'
+import { Overview } from './pages/Overview'
+import { ProjectDetail, Projects } from './pages/Projects'
+import { Team } from './pages/Team'
 
-type View = { kind: 'projects' } | { kind: 'project'; id: number } | { kind: 'approvals' }
-
-export default function App() {
-  const [session, setSession] = useState<Session | null>(loadSession)
-  const [view, setView] = useState<View>({ kind: 'projects' })
-  const [projects, setProjects] = useState<ProjectSummary[]>([])
-  const [project, setProject] = useState<ProjectSummary | null>(null)
-  const [expenses, setExpenses] = useState<Expense[]>([])
-  const [pending, setPending] = useState<Expense[]>([])
-  const [error, setError] = useState<string | null>(null)
-
-  const token = session?.token ?? null
-
-  const logout = useCallback(() => {
-    saveSession(null)
-    setSession(null)
-    setView({ kind: 'projects' })
-  }, [])
-
-  const refresh = useCallback(async () => {
-    if (!token) return
-    try {
-      setError(null)
-      if (view.kind === 'projects') setProjects(await api.projects(token))
-      if (view.kind === 'project') {
-        const [p, x] = await Promise.all([api.project(token, view.id), api.expenses(token, view.id)])
-        setProject(p)
-        setExpenses(x)
-      }
-      if (view.kind === 'approvals') setPending(await api.pending(token))
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) logout()
-      else setError(err instanceof Error ? err.message : 'Something went wrong')
-    }
-  }, [token, view, logout])
+function AppRoutes() {
+  const { session, token } = useSession()
+  const [pending, setPending] = useState(0)
+  const [tick, setTick] = useState(0)
+  const reviewer = session && session.user.role !== 'SITE_MANAGER'
 
   useEffect(() => {
-    void refresh()
-  }, [refresh])
+    if (!reviewer) return
+    api.pending(token).then((p) => setPending(p.length)).catch(() => setPending(0))
+  }, [reviewer, token, tick])
 
-  async function login(email: string, password: string) {
-    const s = await api.login(email, password)
-    saveSession(s)
-    setSession(s)
+  const changed = () => setTick((t) => t + 1)
+
+  if (!session) {
+    return (
+      <Routes>
+        <Route path="/signup" element={<Signup />} />
+        <Route path="/invite" element={<AcceptInvite />} />
+        <Route path="*" element={<Login />} />
+      </Routes>
+    )
   }
-
-  if (!session || !token) {
-    return <main className="center"><LoginForm onLogin={login} /></main>
-  }
-
-  const isFinance = session.user.role === 'FINANCE'
-
   return (
-    <>
-      <header>
-        <span className="brand">SiteSpend</span>
-        <nav>
-          <button className={view.kind !== 'approvals' ? 'tab active' : 'tab'}
-            onClick={() => setView({ kind: 'projects' })}>Projects</button>
-          {isFinance && (
-            <button className={view.kind === 'approvals' ? 'tab active' : 'tab'}
-              onClick={() => setView({ kind: 'approvals' })}>Approvals</button>
-          )}
-        </nav>
-        <span className="user">
-          {session.user.fullName} · {label(session.user.role)}
-          <button className="link" onClick={logout}>Sign out</button>
-        </span>
-      </header>
-      <main>
-        {error && <p role="alert" className="error">{error}</p>}
-        {view.kind === 'projects' && (
-          <Dashboard projects={projects} role={session.user.role}
-            onOpen={(id) => setView({ kind: 'project', id })}
-            onCreate={async (name, client, budget) => {
-              await api.createProject(token, name, client, budget)
-              await refresh()
-            }} />
-        )}
-        {view.kind === 'project' && project?.id === view.id && (
-          <ProjectView project={project} expenses={expenses} role={session.user.role}
-            onBack={() => setView({ kind: 'projects' })}
-            onSubmit={async (description, category, amount) => {
-              await api.submitExpense(token, view.id, description, category, amount)
-              await refresh()
-            }} />
-        )}
-        {view.kind === 'approvals' && (
-          <ApprovalQueue expenses={pending}
-            onApprove={async (id) => { await api.approve(token, id); await refresh() }}
-            onReject={async (id, note) => { await api.reject(token, id, note); await refresh() }} />
-        )}
-      </main>
-    </>
+    <Routes>
+      <Route element={<Layout pendingCount={pending} />}>
+        <Route index element={<Overview onChanged={changed} />} />
+        <Route path="projects" element={<Projects />} />
+        <Route path="projects/:id" element={<ProjectDetail onChanged={changed} />} />
+        <Route path="expenses" element={<Expenses onChanged={changed} />} />
+        {reviewer && <Route path="approvals" element={<Approvals onChanged={changed} />} />}
+        <Route path="ask" element={<Ask />} />
+        <Route path="team" element={<Team />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
+  )
+}
+
+export default function App() {
+  return (
+    <SessionProvider>
+      <BrowserRouter>
+        <AppRoutes />
+      </BrowserRouter>
+    </SessionProvider>
   )
 }
