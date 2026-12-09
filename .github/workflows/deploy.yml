@@ -34,12 +34,6 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
-      - name: Show OIDC subject (non-secret, for the AWS trust policy)
-        run: |
-          TOKEN=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
-          echo "$TOKEN" | python3 -c "import sys,json,base64; p=sys.stdin.read().split('.')[1]; p+='='*(-len(p)%4); print('sub=' + json.loads(base64.urlsafe_b64decode(p))['sub'])"
-
       - name: Get short-lived AWS credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@v4
         with:

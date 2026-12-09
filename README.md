@@ -1,6 +1,8 @@
 # SiteSpend
 
-![CI](../../actions/workflows/ci.yml/badge.svg)
+![CI](../../actions/workflows/ci.yml/badge.svg) ![Deploy](../../actions/workflows/deploy.yml/badge.svg)
+
+**Live demo: https://diljcsh390fss.cloudfront.net** (sign in with the demo accounts below)
 
 Expense tracking for construction projects. Site managers log what they spend on each project, and finance approves or rejects every expense against the project's budget. The API refuses any approval that would take a project over budget.
 
