@@ -4,10 +4,10 @@ Description: >
   behind an Application Load Balancer that only accepts traffic from CloudFront, which serves HTTPS.
 
 Parameters:
-  AiModelId:
+  AiModelIds:
     Type: String
-    Default: eu.anthropic.claude-haiku-5-5
-    Description: Bedrock EU cross-Region inference profile used for all AI features
+    Default: eu.anthropic.claude-haiku-5-5,eu.anthropic.claude-haiku-4-5-20251001-v1:0,eu.amazon.nova-pro-v1:0
+    Description: Ordered Bedrock EU inference profiles; the first one the account may use is kept
   ImageTag:
     Type: String
     Description: Git commit SHA of the images to run
@@ -365,8 +365,12 @@ Resources:
                 Effect: Allow
                 Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
                 Resource:
-                  - !Sub arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${AiModelId}
+                  - !Sub arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/eu.anthropic.claude-haiku-5-5
+                  - !Sub arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/eu.anthropic.claude-haiku-4-5-20251001-v1:0
+                  - !Sub arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/eu.amazon.nova-pro-v1:0
                   - arn:aws:bedrock:*::foundation-model/anthropic.claude-haiku-5-5*
+                  - arn:aws:bedrock:*::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0
+                  - arn:aws:bedrock:*::foundation-model/amazon.nova-pro-v1:0
 
   ApiTaskDefinition:
     Type: AWS::ECS::TaskDefinition
@@ -394,7 +398,7 @@ Resources:
             - { Name: AWS_REGION, Value: !Ref AWS::Region }
             - { Name: RECEIPTS_BUCKET, Value: !Ref ReceiptsBucket }
             - { Name: AI_ENABLED, Value: 'true' }
-            - { Name: AI_MODEL_ID, Value: !Ref AiModelId }
+            - { Name: AI_MODEL_IDS, Value: !Ref AiModelIds }
             - { Name: AI_MONTHLY_CAP_USD, Value: '20' }
           Secrets:
             - { Name: DB_PASSWORD, ValueFrom: !Sub '${Database.MasterUserSecret.SecretArn}:password::' }

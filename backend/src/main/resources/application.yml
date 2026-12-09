@@ -35,8 +35,9 @@ app:
     bucket: ${RECEIPTS_BUCKET:}
   ai:
     enabled: ${AI_ENABLED:false}
-    # EU cross-Region inference profile: requests and data stay inside EU Regions.
-    model-id: ${AI_MODEL_ID:eu.anthropic.claude-haiku-5-5}
+    # Ordered EU cross-Region inference profiles (requests and data stay in EU Regions). The first model
+    # this AWS account may use is kept; the rest are fallbacks.
+    model-ids: ${AI_MODEL_IDS:eu.anthropic.claude-haiku-5-5,eu.anthropic.claude-haiku-4-5-20251001-v1:0,eu.amazon.nova-pro-v1:0}
     monthly-cap-usd: ${AI_MONTHLY_CAP_USD:20}
     company-daily-calls: ${AI_COMPANY_DAILY_CALLS:60}
     # Conservative price assumptions used for metering; set to the model's published prices.
