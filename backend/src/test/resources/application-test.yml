@@ -5,3 +5,5 @@ spring:
     password:
 app:
   seed-demo-data: true
+  ai:
+    enabled: false

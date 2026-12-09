@@ -34,6 +34,7 @@ public class JwtService {
         Instant now = Instant.now();
         return Jwts.builder()
                 .subject(String.valueOf(user.getId()))
+                .claim("cid", user.getCompany().getId())
                 .claim("email", user.getEmail())
                 .claim("name", user.getFullName())
                 .claim("role", user.getRole().name())
@@ -46,8 +47,12 @@ public class JwtService {
     public Optional<AuthUser> parse(String token) {
         try {
             Claims claims = Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
+            if (claims.get("cid") == null) {
+                return Optional.empty(); // token from before multi-tenancy: force a fresh sign-in
+            }
             return Optional.of(new AuthUser(
                     Long.valueOf(claims.getSubject()),
+                    claims.get("cid", Long.class),
                     claims.get("email", String.class),
                     claims.get("name", String.class),
                     Role.valueOf(claims.get("role", String.class))));

@@ -2,6 +2,7 @@ package com.sitespend.expense;
 
 import com.sitespend.auth.AuthUser;
 import com.sitespend.expense.ExpenseDtos.ExpenseView;
+import com.sitespend.expense.ExpenseDtos.ReceiptLink;
 import com.sitespend.expense.ExpenseDtos.RejectRequest;
 import com.sitespend.expense.ExpenseDtos.SubmitExpenseRequest;
 import jakarta.validation.Valid;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -27,35 +29,46 @@ public class ExpenseController {
         this.service = service;
     }
 
+    @GetMapping("/expenses")
+    public List<ExpenseView> list(@RequestParam(required = false) ExpenseStatus status,
+                                  @AuthenticationPrincipal AuthUser caller) {
+        return service.recent(caller, status);
+    }
+
     @GetMapping("/projects/{projectId}/expenses")
-    public List<ExpenseView> forProject(@PathVariable Long projectId) {
-        return service.forProject(projectId);
+    public List<ExpenseView> forProject(@PathVariable Long projectId, @AuthenticationPrincipal AuthUser caller) {
+        return service.forProject(projectId, caller);
     }
 
     @PostMapping("/projects/{projectId}/expenses")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasRole('SITE_MANAGER')")
+    @PreAuthorize("hasAnyRole('SITE_MANAGER','OWNER')")
     public ExpenseView submit(@PathVariable Long projectId, @Valid @RequestBody SubmitExpenseRequest request,
                               @AuthenticationPrincipal AuthUser caller) {
         return service.submit(projectId, request, caller);
     }
 
     @GetMapping("/expenses/pending")
-    @PreAuthorize("hasRole('FINANCE')")
-    public List<ExpenseView> pending() {
-        return service.pending();
+    @PreAuthorize("hasAnyRole('FINANCE','OWNER')")
+    public List<ExpenseView> pending(@AuthenticationPrincipal AuthUser caller) {
+        return service.pending(caller);
     }
 
     @PostMapping("/expenses/{id}/approve")
-    @PreAuthorize("hasRole('FINANCE')")
+    @PreAuthorize("hasAnyRole('FINANCE','OWNER')")
     public ExpenseView approve(@PathVariable Long id, @AuthenticationPrincipal AuthUser caller) {
         return service.approve(id, caller);
     }
 
     @PostMapping("/expenses/{id}/reject")
-    @PreAuthorize("hasRole('FINANCE')")
+    @PreAuthorize("hasAnyRole('FINANCE','OWNER')")
     public ExpenseView reject(@PathVariable Long id, @Valid @RequestBody RejectRequest request,
                               @AuthenticationPrincipal AuthUser caller) {
         return service.reject(id, request.note(), caller);
+    }
+
+    @GetMapping("/expenses/{id}/receipt")
+    public ReceiptLink receipt(@PathVariable Long id, @AuthenticationPrincipal AuthUser caller) {
+        return service.receipt(id, caller);
     }
 }

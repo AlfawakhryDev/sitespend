@@ -11,6 +11,10 @@ spring:
       ddl-auto: none
   flyway:
     enabled: true
+  servlet:
+    multipart:
+      max-file-size: 8MB
+      max-request-size: 9MB
 
 server:
   port: ${PORT:8080}
@@ -27,4 +31,15 @@ app:
     secret: ${JWT_SECRET:local-dev-secret-change-me-0123456789abcdef}
     ttl-minutes: ${JWT_TTL_MINUTES:480}
   seed-demo-data: ${SEED_DEMO_DATA:true}
+  receipts:
+    bucket: ${RECEIPTS_BUCKET:}
+  ai:
+    enabled: ${AI_ENABLED:false}
+    # EU cross-Region inference profile: requests and data stay inside EU Regions.
+    model-id: ${AI_MODEL_ID:eu.anthropic.claude-haiku-5-5}
+    monthly-cap-usd: ${AI_MONTHLY_CAP_USD:20}
+    company-daily-calls: ${AI_COMPANY_DAILY_CALLS:60}
+    # Conservative price assumptions used for metering; set to the model's published prices.
+    input-usd-per-million-tokens: ${AI_INPUT_USD_PER_MTOK:1.00}
+    output-usd-per-million-tokens: ${AI_OUTPUT_USD_PER_MTOK:5.00}
   cors-origins: ${CORS_ORIGINS:http://localhost:5173,http://localhost:3000}

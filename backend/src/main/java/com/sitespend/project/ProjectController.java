@@ -1,11 +1,13 @@
 package com.sitespend.project;
 
+import com.sitespend.auth.AuthUser;
 import com.sitespend.project.ProjectDtos.CreateProjectRequest;
 import com.sitespend.project.ProjectDtos.ProjectSummary;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -25,19 +27,20 @@ public class ProjectController {
     }
 
     @GetMapping
-    public List<ProjectSummary> list() {
-        return service.list();
+    public List<ProjectSummary> list(@AuthenticationPrincipal AuthUser caller) {
+        return service.list(caller);
     }
 
     @GetMapping("/{id}")
-    public ProjectSummary get(@PathVariable Long id) {
-        return service.get(id);
+    public ProjectSummary get(@PathVariable Long id, @AuthenticationPrincipal AuthUser caller) {
+        return service.get(id, caller);
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasRole('FINANCE')")
-    public ProjectSummary create(@Valid @RequestBody CreateProjectRequest request) {
-        return service.create(request);
+    @PreAuthorize("hasAnyRole('OWNER','FINANCE')")
+    public ProjectSummary create(@Valid @RequestBody CreateProjectRequest request,
+                                 @AuthenticationPrincipal AuthUser caller) {
+        return service.create(request, caller);
     }
 }

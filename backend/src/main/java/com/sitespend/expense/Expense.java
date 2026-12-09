@@ -15,6 +15,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 
 @Entity
 @Table(name = "expenses")
@@ -53,6 +54,20 @@ public class Expense {
     @Column(name = "review_note")
     private String reviewNote;
 
+    private String vendor;
+
+    @Column(name = "expense_date", nullable = false)
+    private LocalDate expenseDate;
+
+    @Column(name = "receipt_key")
+    private String receiptKey;
+
+    @Column(name = "ai_flag_level")
+    private String aiFlagLevel;
+
+    @Column(name = "ai_flag_reason")
+    private String aiFlagReason;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -64,11 +79,19 @@ public class Expense {
 
     public Expense(Project project, User submittedBy, String description, ExpenseCategory category,
                    BigDecimal amount) {
+        this(project, submittedBy, description, category, amount, null, LocalDate.now(), null);
+    }
+
+    public Expense(Project project, User submittedBy, String description, ExpenseCategory category,
+                   BigDecimal amount, String vendor, LocalDate expenseDate, String receiptKey) {
         this.project = project;
         this.submittedBy = submittedBy;
         this.description = description;
         this.category = category;
         this.amount = amount;
+        this.vendor = vendor;
+        this.expenseDate = expenseDate;
+        this.receiptKey = receiptKey;
         this.status = ExpenseStatus.PENDING;
         this.createdAt = Instant.now();
     }
@@ -89,6 +112,32 @@ public class Expense {
         this.reviewedBy = reviewer;
         this.reviewNote = note;
         this.reviewedAt = Instant.now();
+    }
+
+    /** Stores the AI (or duplicate-check) review result shown to finance in the approval queue. */
+    public void flag(String level, String reason) {
+        this.aiFlagLevel = level;
+        this.aiFlagReason = reason == null ? null : reason.substring(0, Math.min(reason.length(), 400));
+    }
+
+    public String getVendor() {
+        return vendor;
+    }
+
+    public LocalDate getExpenseDate() {
+        return expenseDate;
+    }
+
+    public String getReceiptKey() {
+        return receiptKey;
+    }
+
+    public String getAiFlagLevel() {
+        return aiFlagLevel;
+    }
+
+    public String getAiFlagReason() {
+        return aiFlagReason;
     }
 
     public Long getId() {
