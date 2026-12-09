@@ -4,6 +4,10 @@ Description: >
   behind an Application Load Balancer that only accepts traffic from CloudFront, which serves HTTPS.
 
 Parameters:
+  AiModelId:
+    Type: String
+    Default: eu.anthropic.claude-haiku-5-5
+    Description: Bedrock EU cross-Region inference profile used for all AI features
   ImageTag:
     Type: String
     Description: Git commit SHA of the images to run
@@ -126,6 +130,47 @@ Resources:
       GenerateSecretString:
         PasswordLength: 64
         ExcludePunctuation: true
+
+  # ---------- Receipts (private, encrypted, never public) ----------
+  ReceiptsBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+      VersioningConfiguration: { Status: Enabled }
+      LifecycleConfiguration:
+        Rules:
+          - Id: tidy-up
+            Status: Enabled
+            AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 }
+            NoncurrentVersionExpiration: { NoncurrentDays: 30 }
+
+  ReceiptsBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ReceiptsBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: HttpsOnly
+            Effect: Deny
+            Principal: '*'
+            Action: s3:*
+            Resource:
+              - !GetAtt ReceiptsBucket.Arn
+              - !Sub '${ReceiptsBucket.Arn}/*'
+            Condition:
+              Bool: { aws:SecureTransport: 'false' }
 
   # ---------- Database ----------
   DatabaseSubnetGroup:
@@ -293,6 +338,36 @@ Resources:
                   - !Ref JwtSecret
                   - !GetAtt Database.MasterUserSecret.SecretArn
 
+  # What the running API itself may do: read and write receipts, and call the one approved model.
+  ApiTaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      PermissionsBoundary: !Sub arn:aws:iam::${AWS::AccountId}:policy/sitespend-boundary
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ecs-tasks.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition:
+              ArnLike:
+                aws:SourceArn: !Sub arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:*
+      Policies:
+        - PolicyName: receipts-and-ai
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: Receipts
+                Effect: Allow
+                Action: [s3:PutObject, s3:GetObject]
+                Resource: !Sub '${ReceiptsBucket.Arn}/*'
+              - Sid: ClaudeOnBedrock
+                Effect: Allow
+                Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+                Resource:
+                  - !Sub arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${AiModelId}
+                  - arn:aws:bedrock:*::foundation-model/anthropic.claude-haiku-5-5*
+
   ApiTaskDefinition:
     Type: AWS::ECS::TaskDefinition
     Properties:
@@ -302,6 +377,7 @@ Resources:
       Cpu: '512'
       Memory: '1024'
       ExecutionRoleArn: !GetAtt TaskExecutionRole.Arn
+      TaskRoleArn: !GetAtt ApiTaskRole.Arn
       RuntimePlatform: { OperatingSystemFamily: LINUX, CpuArchitecture: X86_64 }
       ContainerDefinitions:
         - Name: api
@@ -315,6 +391,11 @@ Resources:
             - { Name: CORS_ORIGINS, Value: !Sub 'https://${Distribution.DomainName}' }
             - { Name: SEED_DEMO_DATA, Value: 'true' }
             - { Name: JAVA_TOOL_OPTIONS, Value: '-XX:MaxRAMPercentage=75' }
+            - { Name: AWS_REGION, Value: !Ref AWS::Region }
+            - { Name: RECEIPTS_BUCKET, Value: !Ref ReceiptsBucket }
+            - { Name: AI_ENABLED, Value: 'true' }
+            - { Name: AI_MODEL_ID, Value: !Ref AiModelId }
+            - { Name: AI_MONTHLY_CAP_USD, Value: '20' }
           Secrets:
             - { Name: DB_PASSWORD, ValueFrom: !Sub '${Database.MasterUserSecret.SecretArn}:password::' }
             - { Name: JWT_SECRET, ValueFrom: !Ref JwtSecret }

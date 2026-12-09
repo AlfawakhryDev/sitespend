@@ -93,6 +93,11 @@ Resources:
               - cloudfront:*
               - logs:*
               - secretsmanager:*
+              - s3:*
+              - bedrock:InvokeModel
+              - bedrock:InvokeModelWithResponseStream
+              - bedrock:GetInferenceProfile
+              - bedrock:GetFoundationModel
               - application-autoscaling:*
               - cloudwatch:*
               - iam:GetRole
