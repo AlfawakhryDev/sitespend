@@ -17,15 +17,22 @@ struct PreviewSpendService: SpendService {
     func login(email: String, password: String) async throws -> Session { Session(token: "t", user: Self.user) }
     func signup(company: String, name: String, email: String, password: String) async throws -> Session { Session(token: "t", user: Self.user) }
     func deleteAccount() async throws {}
+    static let months: [MonthTotal] = [
+        MonthTotal(month: "2026-07", approved: 20000, pending: 0),
+        MonthTotal(month: "2026-08", approved: 24000, pending: 0),
+        MonthTotal(month: "2026-09", approved: 28000, pending: 0),
+        MonthTotal(month: "2026-10", approved: 32000, pending: 0),
+        MonthTotal(month: "2026-11", approved: 36000, pending: 0),
+        MonthTotal(month: "2026-12", approved: 40000, pending: 30500),
+    ]
+
     func dashboard() async throws -> Dashboard {
-        Dashboard(totalBudget: 730000, approved: 245000, pending: 30500, remaining: 485000, projectCount: 3,
-                  projectsAtRisk: 1, pendingCount: 3, flaggedCount: 1,
-                  monthly: ["2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12"].enumerated().map {
-                      MonthTotal(month: $0.element, approved: Decimal(20000 + $0.offset * 4000), pending: $0.offset == 5 ? 30500 : 0)
-                  },
-                  byCategory: [CategoryTotal(category: .materials, amount: 120000)],
-                  projects: [Self.project], recent: [Self.expense])
+        let categories: [CategoryTotal] = [CategoryTotal(category: .materials, amount: 120000)]
+        return Dashboard(totalBudget: 730000, approved: 245000, pending: 30500, remaining: 485000, projectCount: 3,
+                         projectsAtRisk: 1, pendingCount: 3, flaggedCount: 1, monthly: Self.months,
+                         byCategory: categories, projects: [Self.project], recent: [Self.expense])
     }
+
     func projects() async throws -> [ProjectSummary] { [Self.project] }
     func project(id: Int) async throws -> ProjectSummary { Self.project }
     func createProject(_ project: NewProject) async throws -> ProjectSummary { Self.project }
